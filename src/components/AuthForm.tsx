@@ -18,7 +18,10 @@ const inputClass =
 function destination(): string {
   if (typeof window === "undefined") return "/dashboard";
   const param = new URLSearchParams(window.location.search).get("next");
-  return param && param.startsWith("/") ? param : "/dashboard";
+  /* Only same-origin paths: "//evil.com" and "/\\evil.com" are protocol-relative
+     URLs that would send the just-signed-in user to another site. */
+  const safe = param && param.startsWith("/") && !param.startsWith("//") && !param.startsWith("/\\");
+  return safe ? param : "/dashboard";
 }
 
 export function AuthForm({ mode }: { mode: "signin" | "register" }) {

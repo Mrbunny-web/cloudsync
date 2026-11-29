@@ -26,17 +26,12 @@ import type { LucideIcon } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 import { useCloud } from "@/lib/cloud/provider";
 import { formatBytes, initials } from "@/lib/format";
+import { kindFromMime, type FileKind } from "@/lib/files";
 import type { CloudFile } from "@/lib/cloud/types";
 
-const isImage = (file: CloudFile) => Boolean(file.mimeType?.startsWith("image/"));
-const isVideo = (file: CloudFile) => Boolean(file.mimeType?.startsWith("video/"));
-const isAudio = (file: CloudFile) => Boolean(file.mimeType?.startsWith("audio/"));
-const isDoc = (file: CloudFile) =>
-  Boolean(
-    file.mimeType &&
-      (/^text\//.test(file.mimeType) ||
-        /(pdf|document|sheet|presentation|word|excel|powerpoint)/i.test(file.mimeType)),
-  );
+/* Share one classifier with the drive views so sidebar counts match the pages. */
+const countKind = (files: CloudFile[], kind: FileKind) =>
+  files.filter((file) => kindFromMime(file.mimeType) === kind).length;
 
 type NavItem = {
   href: string;
@@ -53,11 +48,11 @@ function navCounts(files: CloudFile[]) {
     starred: live.filter((file) => file.starred).length,
     shared: 0,
     trash: files.filter((file) => file.deletedAt).length,
-    photos: live.filter(isImage).length,
-    documents: live.filter(isDoc).length,
-    videos: live.filter(isVideo).length,
-    audio: live.filter(isAudio).length,
-    other: live.filter((file) => !isImage(file) && !isVideo(file) && !isAudio(file) && !isDoc(file)).length,
+    photos: countKind(live, "image"),
+    documents: countKind(live, "document"),
+    videos: countKind(live, "video"),
+    audio: countKind(live, "audio"),
+    other: countKind(live, "other"),
   };
 }
 

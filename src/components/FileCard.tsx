@@ -196,14 +196,14 @@ export function FileRow({ file, actions }: { file: CloudFile; actions: FileActio
           {file.starred ? <Star className="size-3 shrink-0 fill-current text-accent" aria-label="Starred" /> : null}
         </span>
         <span className="block truncate text-[11px] text-ink-3 sm:hidden">
-          {formatBytes(file.size)} · {file.deletedAt ? "In Trash" : formatDate(file.createdAt)}
+          {formatBytes(file.size)} · {file.deletedAt ? "In Trash" : formatDate(file.updatedAt)}
         </span>
       </span>
       <span className="hidden w-24 shrink-0 text-right text-[12px] tabular-nums text-ink-3 sm:block">
         {formatBytes(file.size)}
       </span>
       <span className="hidden w-28 shrink-0 text-right text-[12px] text-ink-3 md:block">
-        {file.deletedAt ? "In Trash" : formatDate(file.createdAt)}
+        {file.deletedAt ? "In Trash" : formatDate(file.updatedAt)}
       </span>
       <span className="relative z-20">
         <FileMenu file={file} actions={actions} />

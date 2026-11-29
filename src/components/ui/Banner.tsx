@@ -18,10 +18,11 @@ export function Banner({
     >
       <Image
         src="/cloudsync-banner.jpg"
+        sizes="(max-width: 768px) 100vw, 1200px"
         alt="CloudSync — Your private home for photos, documents and everything in between"
-        width={1200}
-        height={400}
-        className="rounded-3xl object-cover shadow-soft"
+        width={1600}
+        height={1200}
+        className="h-auto w-full rounded-3xl shadow-soft"
         priority={false}
       />
     </a>

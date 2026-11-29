@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { DEMO_STORAGE_LIMIT } from "./seed";
+import { formatBytes } from "@/lib/format";
 import {
   DEMO_EMAIL,
   DEMO_NAME,
@@ -184,6 +185,9 @@ export function CloudProvider({ children }: { children: ReactNode }) {
   const [folders, setFolders] = useState<CloudFolder[]>(bootDrive?.folders ?? []);
 
   const drivesRef = useRef<Record<string, DemoDrive>>(demoBoot?.drives ?? {});
+  /* Bytes of uploads still in flight. `files` only updates when an upload
+     finishes, so without this two quick drops could spend the same space. */
+  const reservedBytes = useRef(0);
 
   const loadRemote = useCallback(async (accountId: string, fallbackName: string) => {
     const supabase = getClient();
@@ -396,63 +400,81 @@ export function CloudProvider({ children }: { children: ReactNode }) {
     async (incoming: File[], folderId: string | null) => {
       if (incoming.length === 0) return;
 
-      if (MODE === "demo") {
-        const created: CloudFile[] = [];
+      /* The one quota check: every upload path goes through here, so the
+         UI never has to repeat this arithmetic. */
+      const used = files
+        .filter((file) => !file.deletedAt)
+        .reduce((total, file) => total + file.size, 0);
+      const incomingSize = incoming.reduce((total, file) => total + file.size, 0);
+      const free = profile.storageLimit - used - reservedBytes.current;
+      if (incomingSize > free) {
+        throw new Error(
+          `Not enough space. ${formatBytes(Math.max(0, free))} free, ${formatBytes(incomingSize)} selected.`,
+        );
+      }
+
+      reservedBytes.current += incomingSize;
+      try {
+        if (MODE === "demo") {
+          const created: CloudFile[] = [];
+          for (const file of incoming) {
+            const id = newId();
+            const now = new Date().toISOString();
+            await putBlob(id, file);
+            created.push({
+              id,
+              name: file.name,
+              size: file.size,
+              mimeType: file.type || null,
+              createdAt: now,
+              updatedAt: now,
+              starred: false,
+              deletedAt: null,
+              folderId,
+              path: null,
+            });
+          }
+          setFiles((prev) => [...created, ...prev]);
+          return;
+        }
+
+        if (!user) throw new Error("Sign in before uploading.");
+        const supabase = getClient();
+
         for (const file of incoming) {
-          const id = newId();
-          const now = new Date().toISOString();
-          await putBlob(id, file);
-          created.push({
-            id,
-            name: file.name,
-            size: file.size,
-            mimeType: file.type || null,
-            createdAt: now,
-            updatedAt: now,
-            starred: false,
-            deletedAt: null,
-            folderId,
-            path: null,
+          const safeName = file.name.replace(/[^\w.\-]+/g, "_");
+          const path = `${user.id}/${Date.now()}-${safeName}`;
+          const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, file, {
+            cacheControl: "3600",
+            contentType: file.type || "application/octet-stream",
+            upsert: false,
           });
+          if (uploadError) throw new Error(friendly(uploadError.message));
+
+          const { error: insertError } = await supabase.from("files").insert({
+            name: file.name,
+            original_name: file.name,
+            path,
+            size: file.size,
+            mime_type: file.type || null,
+            user_id: user.id,
+            storage_bucket: BUCKET,
+            supabase_path: path,
+            folder_id: folderId,
+          });
+
+          if (insertError) {
+            await supabase.storage.from(BUCKET).remove([path]);
+            throw new Error(friendly(insertError.message));
+          }
         }
-        setFiles((prev) => [...created, ...prev]);
-        return;
+
+        await loadRemote(user.id, profile.fullName);
+      } finally {
+        reservedBytes.current -= incomingSize;
       }
-
-      if (!user) throw new Error("Sign in before uploading.");
-      const supabase = getClient();
-
-      for (const file of incoming) {
-        const safeName = file.name.replace(/[^\w.\-]+/g, "_");
-        const path = `${user.id}/${Date.now()}-${safeName}`;
-        const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, file, {
-          cacheControl: "3600",
-          contentType: file.type || "application/octet-stream",
-          upsert: false,
-        });
-        if (uploadError) throw new Error(friendly(uploadError.message));
-
-        const { error: insertError } = await supabase.from("files").insert({
-          name: file.name,
-          original_name: file.name,
-          path,
-          size: file.size,
-          mime_type: file.type || null,
-          user_id: user.id,
-          storage_bucket: BUCKET,
-          supabase_path: path,
-          folder_id: folderId,
-        });
-
-        if (insertError) {
-          await supabase.storage.from(BUCKET).remove([path]);
-          throw new Error(friendly(insertError.message));
-        }
-      }
-
-      await loadRemote(user.id, profile.fullName);
     },
-    [loadRemote, profile.fullName, user],
+    [files, loadRemote, profile.fullName, profile.storageLimit, user],
   );
 
   const createFolder = useCallback(
@@ -473,21 +495,23 @@ export function CloudProvider({ children }: { children: ReactNode }) {
       }
 
       if (!user) return { error: "Sign in first." };
-      const { error } = await getClient().from("folders").insert({
-        name: clean,
-        path: `/${clean}`,
-        user_id: user.id,
-        parent_id: null,
-      });
-      if (error) return { error: friendly(error.message) };
+      /* Use the row Supabase created. Inventing a local id here made the new
+         folder unclickable until the next reload. */
+      const { data, error } = await getClient()
+        .from("folders")
+        .insert({
+          name: clean,
+          path: `/${clean}`,
+          user_id: user.id,
+          parent_id: null,
+        })
+        .select("id, name, parent_id, created_at")
+        .single();
+      if (error || !data) {
+        return { error: friendly(error?.message ?? "The folder could not be created.") };
+      }
 
-      const folder: CloudFolder = {
-        id: newId(),
-        name: clean,
-        parentId: null,
-        createdAt: new Date().toISOString(),
-      };
-      setFolders((prev) => [folder, ...prev]);
+      setFolders((prev) => [mapFolderRow(data as FolderRow), ...prev]);
       return {};
     },
     [user],

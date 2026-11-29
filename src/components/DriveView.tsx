@@ -266,8 +266,14 @@ export function DriveView({ scope }: { scope: DriveScope }) {
     return sorted;
   }, [scoped, query, sortKey, descending]);
 
-  const folderCount = (id: string) =>
-    files.filter((file) => !file.deletedAt && file.folderId === id).length;
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const file of files) {
+      if (file.deletedAt || !file.folderId) continue;
+      counts.set(file.folderId, (counts.get(file.folderId) ?? 0) + 1);
+    }
+    return counts;
+  }, [files]);
 
   const handlePick = () => fileInputRef.current?.click();
 
@@ -284,10 +290,12 @@ export function DriveView({ scope }: { scope: DriveScope }) {
 
     setUploading(true);
     try {
+      /* The plan's free space is enforced by uploadFiles, which throws with
+         the exact amounts rather than silently dropping files. */
       await uploadFiles(accepted, activeFolderId);
       showToast(
         skipped
-          ? `${accepted.length} uploaded. ${skipped} skipped (over 100 MB).`
+          ? `${accepted.length} uploaded, ${skipped} over 100 MB skipped.`
           : `${accepted.length} ${accepted.length === 1 ? "file" : "files"} uploaded.`,
       );
     } catch (error) {
@@ -535,24 +543,27 @@ export function DriveView({ scope }: { scope: DriveScope }) {
 
       {scope === "all" && !activeFolder && folders.length > 0 ? (
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {folders.map((folder) => (
-            <button
-              key={folder.id}
-              type="button"
-              onClick={() => setActiveFolderId(folder.id)}
-              className="press flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-3 text-left hover:border-ink-3/25 hover:bg-surface-2/60"
-            >
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink-2">
-                <FolderIcon className="size-4" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-ink">{folder.name}</span>
-                <span className="block text-[11px] text-ink-3">
-                  {folderCount(folder.id)} {folderCount(folder.id) === 1 ? "item" : "items"}
+          {folders.map((folder) => {
+            const count = folderCounts.get(folder.id) ?? 0;
+            return (
+              <button
+                key={folder.id}
+                type="button"
+                onClick={() => setActiveFolderId(folder.id)}
+                className="press flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-3 text-left hover:border-ink-3/25 hover:bg-surface-2/60"
+              >
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-ink-2">
+                  <FolderIcon className="size-4" aria-hidden="true" />
                 </span>
-              </span>
-            </button>
-          ))}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-medium text-ink">{folder.name}</span>
+                  <span className="block text-[11px] text-ink-3">
+                    {count} {count === 1 ? "item" : "items"}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       ) : null}
 

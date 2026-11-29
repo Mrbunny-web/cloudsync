@@ -5,8 +5,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   full_name TEXT,
   avatar_url TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  storage_used INTEGER DEFAULT 0,
-  storage_limit INTEGER DEFAULT 10485760000 -- 10GB default
+  storage_used BIGINT DEFAULT 0,
+  storage_limit BIGINT DEFAULT 10737418240 -- 10 GiB, matches the app's 10 * 1024^3
 );
 
 -- Create folders table
@@ -26,13 +26,13 @@ CREATE TABLE IF NOT EXISTS files (
   name TEXT NOT NULL,
   original_name TEXT NOT NULL,
   path TEXT NOT NULL,
-  size INTEGER NOT NULL,
+  size BIGINT NOT NULL,
   mime_type TEXT,
   folder_id UUID REFERENCES folders(id) ON DELETE CASCADE,
   user_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
   storage_bucket TEXT NOT NULL,
   supabase_path TEXT NOT NULL,
-  download_count INTEGER DEFAULT 0,
+  download_count BIGINT DEFAULT 0,
   preview_url TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS storage_analytics (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES profiles(id) ON DELETE CASCADE,
   date DATE DEFAULT CURRENT_DATE,
-  storage_used INTEGER DEFAULT 0,
+  storage_used BIGINT DEFAULT 0,
   files_count INTEGER DEFAULT 0,
   folders_count INTEGER DEFAULT 0,
   uploads INTEGER DEFAULT 0,
