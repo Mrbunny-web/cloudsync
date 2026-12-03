@@ -1,3 +1,5 @@
+**Live site:** https://cloudsync-076lr5-preview.freebuff.site
+
 <div align="center">
 
 <img src="docs/images/cloudsync-banner.jpg" alt="CloudSync — Personal cloud storage" width="100%" />
@@ -181,8 +183,8 @@ For other hosting providers, follow their current Next.js deployment
 documentation and configure the same environment variables when using
 Supabase.
 
-**No public demo URL is listed here because a live deployment has not been
-verified.**
+**Live deployment:** <https://cloudsync-076lr5-preview.freebuff.site> — verified
+serving the app in local mode (no Supabase credentials configured).
 
 ## Project structure
 
